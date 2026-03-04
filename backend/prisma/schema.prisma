@@ -1,0 +1,118 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  RECEPTION
+  DOCTOR
+  PHARMACY
+  NURSE
+}
+
+enum VisitStatus {
+  WAITING
+  TRIAGE
+  IN_CONSULTATION
+  COMPLETED
+  ARCHIVED
+}
+
+enum PrescriptionStatus {
+  PENDING
+  DISPENSED
+  REVOKED
+}
+
+model Users {
+  id          String         @id @default(uuid())
+  role_enum   Role
+  pin_hash    String
+  visits      Visits[]       @relation("DoctorVisits")
+  Audit_Logs  Audit_Logs[]
+}
+
+model Patients {
+  uhid         String   @id @default(uuid())
+  phone        String   @unique
+  name         String
+  demographics Json?
+  visits       Visits[]
+}
+
+model Visits {
+  id               String               @id @default(uuid())
+  patient_uhid     String
+  doctor_id        String?
+  status_enum      VisitStatus          @default(WAITING)
+  vitals           Json?
+  chief_complaints String?
+  diagnosis        String?
+  created_at       DateTime             @default(now())
+  
+  patient          Patients             @relation(fields: [patient_uhid], references: [uhid])
+  doctor           Users?               @relation("DoctorVisits", fields: [doctor_id], references: [id])
+  
+  prescriptions    Prescriptions[]
+  pharmacy_invoices Pharmacy_Invoices[]
+  
+  @@index([patient_uhid])
+  @@index([doctor_id])
+}
+
+model Prescriptions {
+  id          String              @id @default(uuid())
+  visit_id    String
+  status_enum PrescriptionStatus  @default(PENDING)
+  
+  visit       Visits              @relation(fields: [visit_id], references: [id])
+  items       Prescription_Items[]
+}
+
+model Prescription_Items {
+  id                  String        @id @default(uuid())
+  prescription_id    String
+  medication_id      String
+  prescribed_qty     Int
+  dosage_instructions String
+  
+  prescription       Prescriptions @relation(fields: [prescription_id], references: [id])
+  medication         Inventory     @relation(fields: [medication_id], references: [medication_id])
+}
+
+model Inventory {
+  medication_id String               @id @default(uuid())
+  brand_name    String
+  generic_name  String
+  current_stock Int                  @default(0) // Requires DB-level CHECK (current_stock >= 0)
+  
+  prescription_items Prescription_Items[]
+}
+
+model Pharmacy_Invoices {
+  id           String  @id @default(uuid())
+  visit_id     String
+  total_amount Decimal
+  
+  visit        Visits  @relation(fields: [visit_id], references: [id])
+}
+
+model Audit_Logs {
+  id         String   @id @default(uuid())
+  action     String
+  payload    Json
+  user_id    String
+  created_at DateTime @default(now())
+  
+  user       Users    @relation(fields: [user_id], references: [id])
+}
